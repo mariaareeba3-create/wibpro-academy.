@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Wibpro | Exam Engine</title>
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 20px; }
+        .header { background: #003366; color: white; padding: 15px; display: flex; justify-content: space-between; position: sticky; top: 0; }
+        .card { background: white; padding: 30px; border-radius: 10px; margin-top: 20px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); min-height: 250px; }
+        .option { display: block; padding: 15px; margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; cursor: pointer; }
+        .option.selected { border-color: #28a745; background: #e8f5e9; }
+        .btns { margin-top: 20px; display: flex; justify-content: space-between; }
+        button { padding: 12px 25px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; color: white; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div id="qCount">Loading...</div>
+        <div id="timer" style="color:#ffeb3b; font-size: 20px;">180:00</div>
+    </div>
+
+    <div class="card">
+        <h3 id="qText">Loading Database...</h3>
+        <div id="opts"></div>
+    </div>
+
+    <div class="btns">
+        <button onclick="changeQ(-1)" style="background:#6c757d;">Previous</button>
+        <button onclick="changeQ(1)" style="background:#003366;">Save & Next</button>
+        <button onclick="submit()" style="background:#dc3545;">Submit Test</button>
+    </div>
+
+<script src="question.js"></script>
+<script>
+    let questions = [], cur = 0, answers = {}, time = 180 * 60;
+
+    window.onload = function() {
+        if (typeof examQuestions !== 'undefined') {
+            const testNum = parseInt(localStorage.getItem('wib_test_start') / 160) + 1;
+            
+            // MATHS: Skip 80 for every test before this one
+            let mathStart = (testNum - 1) * 80;
+            // PHYSICS: Start after all 800 Maths + skip 40 for every test before
+            let phyStart = 800 + ((testNum - 1) * 40);
+            // CHEMISTRY: Start after 800 Maths + 400 Physics + skip 40 for every test
+            let chemStart = 1200 + ((testNum - 1) * 40);
+
+            // Combine the split for this specific test
+            questions = [
+                ...examQuestions.slice(mathStart, mathStart + 80),
+                ...examQuestions.slice(phyStart, phyStart + 40),
+                ...examQuestions.slice(chemStart, chemStart + 40)
+            ];
+
+            render();
+            startTimer();
+        } else {
+            alert("Database Error!");
+        }
+    };
+
+    function render() {
+        const q = questions[cur];
+        let sub = (cur < 80) ? "Mathematics" : (cur < 120 ? "Physics" : "Chemistry");
+        document.getElementById('qCount').innerText = `${sub} | Q${cur + 1} of 160`;
+        document.getElementById('qText').innerText = q.q;
+        
+        const choices = q.opts || q.options;
+        document.getElementById('opts').innerHTML = choices.map((o, i) => `
+            <div class="option ${answers[cur] === i ? 'selected' : ''}" onclick="pick(${i})">
+                ${String.fromCharCode(65+i)}. ${o}
+            </div>
+        `).join('');
+    }
+
+    function pick(i) { answers[cur] = i; render(); }
+
+    function submit() {
+        if(!confirm("Submit Test?")) return;
+        let score = 0;
+        
+        // Convert Letter Ans (A, B, C, D) to Number (0, 1, 2, 3) for scoring
+        const map = { "A": 0, "B": 1, "C": 2, "D": 3 };
+        
+        questions.forEach((q, i) => { 
+            let correctNum = (typeof q.ans === 'string') ? map[q.ans.toUpperCase()] : q.ans;
+            if(answers[i] === correctNum) score++; 
+        });
+
+        let res = JSON.parse(localStorage.getItem('wib_exam_results') || '[]');
+        res.push({
+            studentName: localStorage.getItem('wib_userName'),
+            testName: localStorage.getItem('wib_active_test_name'),
+            score: score,
+            total: 160,
+            date: new Date().toLocaleString()
+        });
+        localStorage.setItem('wib_exam_results', JSON.stringify(res));
+        alert("Completed! Score: " + score + "/160");
+        window.location.href = "dashboard.html";
+    }
+
+    // Keep your existing changeQ and startTimer functions below
+    function changeQ(dir) { if(cur+dir >= 0 && cur+dir < questions.length) { cur+=dir; render(); } }
+    function startTimer() {
+        setInterval(() => {
+            time--;
+            let m = Math.floor(time/60), s = time%60;
+            document.getElementById('timer').innerText = `${m}:${s<10?'0':''}${s}`;
+            if(time <= 0) submit();
+        }, 1000);
+    }
+</script>
+</body>
+</html>
